@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>V.O.I.D - Virtual Operative Interactive Device</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <style type="text/tailwindcss">
+    @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;1,9..144,300;1,9..144,400&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+    :root {
+      --void: #09090B;
+      --interstellar: #13111C;
+      --violet: #7C3AED;
+      --violet-dim: #5B21B6;
+      --cyan: #22D3EE;
+      --foreground: #FAFAFA;
+      --muted: #71717A;
+      --surface: #13111C;
+      --surface-2: #1C1A2E;
+    }
+
+    body {
+      background-color: var(--void);
+      color: var(--foreground);
+      font-family: 'DM Sans', sans-serif;
+      overflow-x: hidden;
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Aapki Custom CSS Animations */
+    .spotlight-card {
+      position: relative;
+      background-color: var(--surface);
+      overflow: hidden;
+    }
+    
+    @keyframes glowPulse {
+      0%, 100% { opacity: 0.6; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.08); }
+    }
+    .glow-orb { animation: glowPulse 4s ease-in-out infinite; }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+    .cursor-blink {
+      display: inline-block; width: 2px; height: 1.1em; background: var(--cyan);
+      vertical-align: text-bottom; margin-left: 2px; animation: blink 1s step-end infinite;
+    }
+
+    /* Scrollbar Styling */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: var(--void); }
+    ::-webkit-scrollbar-thumb { background: var(--violet-dim); border-radius: 2px; }
+  </style>
+</head>
+<body class="flex flex-col h-screen">
+
+  <header class="p-4 border-b border-[rgba(124,58,237,0.15)] flex items-center justify-between bg-surface z-10 shadow-lg">
+    <div class="flex items-center gap-3">
+      <img src="app_logo.png" alt="V.O.I.D Logo" class="w-10 h-10 rounded-full glow-orb" onerror="this.src='https://via.placeholder.com/40?text=V'">
+      <div>
+        <h1 class="text-xl font-bold text-white tracking-wider" style="font-family: 'Fraunces', serif;">V.O.I.D</h1>
+        <p class="text-xs text-cyan flex items-center gap-1">
+          <span class="w-2 h-2 rounded-full bg-cyan animate-pulse"></span> System Online
+        </p>
+      </div>
+    </div>
+    
+    <div class="flex items-center gap-4 text-sm text-muted-bright">
+      <div id="statsDisplay" class="hidden md:block">
+        Prompts: <span id="promptCount" class="text-cyan">0</span> | Quota: <span id="quotaCount" class="text-violet">0/50</span>
+      </div>
+      <button id="themeToggle" class="p-2 rounded-full hover:bg-surface-2 transition">
+        <i class="fas fa-moon"></i>
+      </button>
+    </div>
+  </header>
+
+  <main id="chatContainer" class="flex-1 overflow-y-auto p-4 flex flex-col gap-4 relative">
+    <div class="absolute inset-0 pointer-events-none overflow-hidden opacity-20">
+      <div class="absolute w-px h-[160px] bg-gradient-to-b from-transparent via-violet-500 to-transparent left-[20%] animate-[beam-drop_6s_infinite]"></div>
+      <div class="absolute w-px h-[160px] bg-gradient-to-b from-transparent via-cyan-400 to-transparent left-[80%] animate-[beam-drop_8s_infinite] delay-[2s]"></div>
+    </div>
+
+    <div class="spotlight-card p-4 rounded-xl w-max max-w-[80%] border border-[rgba(124,58,237,0.15)] self-start">
+      <p class="text-white text-sm">Welcome back, Tejas. V.O.I.D is ready.</p>
+    </div>
+  </main>
+
+  <footer class="p-4 bg-surface border-t border-[rgba(124,58,237,0.15)] z-10">
+    <div class="max-w-4xl mx-auto flex gap-2">
+      <input type="text" id="userInput" placeholder="Command V.O.I.D..." class="flex-1 bg-surface-2 border border-[rgba(124,58,237,0.3)] rounded-lg px-4 py-3 text-white focus:outline-none focus:border-cyan transition" onkeypress="handleEnter(event)">
+      <button id="sendBtn" onclick="sendMessage()" class="bg-violet-dim hover:bg-violet text-white px-6 py-3 rounded-lg font-bold transition flex items-center justify-center min-w-[100px]">
+        Send <i class="fas fa-paper-plane ml-2"></i>
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    // --- 1. Analytics & Quota Logic (useAnalytics.ts converted) ---
+    const ANALYTICS_KEY = 'compile_analytics';
+    const QUOTA_KEY = 'compile_quota';
+    
+    function updateStatsUI() {
+      const analytics = JSON.parse(localStorage.getItem(ANALYTICS_KEY) || '{"totalPrompts":0}');
+      const quota = JSON.parse(localStorage.getItem(QUOTA_KEY) || '{"used":0}');
+      document.getElementById('promptCount').innerText = analytics.totalPrompts || 0;
+      document.getElementById('quotaCount').innerText = `${quota.used || 0}/50`;
+    }
+
+    function trackUsage() {
+      let analytics = JSON.parse(localStorage.getItem(ANALYTICS_KEY) || '{"totalPrompts":0}');
+      let quota = JSON.parse(localStorage.getItem(QUOTA_KEY) || '{"used":0}');
+      
+      analytics.totalPrompts++;
+      quota.used++;
+      
+      localStorage.setItem(ANALYTICS_KEY, JSON.stringify(analytics));
+      localStorage.setItem(QUOTA_KEY, JSON.stringify(quota));
+      updateStatsUI();
+    }
+    
+    // Initialize Stats
+    updateStatsUI();
+
+    // --- 2. Theme Toggle Logic (useTheme.ts converted) ---
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      const html = document.documentElement;
+      if (html.getAttribute('data-theme') === 'dark') {
+        html.setAttribute('data-theme', 'light');
+        document.body.style.backgroundColor = '#ffffff';
+        document.body.style.color = '#000000';
+      } else {
+        html.setAttribute('data-theme', 'dark');
+        document.body.style.backgroundColor = '#09090B';
+        document.body.style.color = '#FAFAFA';
+      }
+    });
+
+    // --- 3. Chat Logic (chatCompletion.ts converted) ---
+    const chatContainer = document.getElementById('chatContainer');
+    const userInput = document.getElementById('userInput');
+    const sendBtn = document.getElementById('sendBtn');
+
+    function handleEnter(e) {
+      if (e.key === 'Enter') sendMessage();
+    }
+
+    function appendMessage(text, isUser) {
+      const div = document.createElement('div');
+      div.className = `p-4 rounded-xl max-w-[85%] text-sm ${
+        isUser 
+        ? 'bg-violet-dim text-white self-end rounded-tr-none' 
+        : 'spotlight-card border border-[rgba(124,58,237,0.15)] text-white self-start rounded-tl-none'
+      }`;
+      div.innerHTML = text;
+      chatContainer.appendChild(div);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+      return div;
+    }
+
+    async function sendMessage() {
+      const text = userInput.value.trim();
+      if (!text) return;
+
+      // Track usage
+      trackUsage();
+
+      // Show user message
+      appendMessage(text, true);
+      userInput.value = '';
+      sendBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+      sendBtn.disabled = true;
+
+      // Show typing indicator
+      const aiMessageElement = appendMessage('Processing<span class="cursor-blink"></span>', false);
+
+      try {
+        /* NOTE: Kyunki ye HTML file aapke phone par chal rahi hai bina backend server ke, 
+          hum asli API (/api/ai/chat-completion) ko direct hit nahi kar sakte varna CORS error aayega.
+          Isliye maine yahan ek mock (dummy) response lagaya hai taaki UI test ho sake.
+          Jab aap backend set kar loge, tab is fetch request ko uncomment kar dena.
+        */
+        
+        // Asli API Code (Abhi Commented hai)
+        /*
+        const response = await fetch('/api/ai/chat-completion', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: [{ role: 'user', content: text }] })
+        });
+        const data = await response.json();
+        aiMessageElement.innerHTML = data.choices[0].message.content;
+        */
+
+        // Dummy Delay for testing UI (Isko hata dena baad mein)
+        setTimeout(() => {
+          aiMessageElement.innerHTML = `V.O.I.D System Response: Your command "${text}" has been processed successfully. (API is ready to be linked)`;
+          sendBtn.innerHTML = 'Send <i class="fas fa-paper-plane ml-2"></i>';
+          sendBtn.disabled = false;
+        }, 1500);
+
+      } catch (error) {
+        aiMessageElement.innerHTML = `<span class="text-red-400">Error: System offline or API unreachable.</span>`;
+        sendBtn.innerHTML = 'Send <i class="fas fa-paper-plane ml-2"></i>';
+        sendBtn.disabled = false;
+      }
+    }
+  </script>
+</body>
+  </html>
